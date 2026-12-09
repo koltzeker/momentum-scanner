@@ -232,6 +232,92 @@ async function saveFundamentalsSnapshot(symbol, data) {
   );
 }
 
+// ---------- מערכת ניתוח ארוך-הטווח ----------
+
+async function getLongTermWatchlist() {
+  const p = getPool();
+  const { rows } = await p.query('select symbol, added_at from lt_watchlist order by added_at desc');
+  return rows;
+}
+
+async function addToLongTermWatchlist(symbol) {
+  const p = getPool();
+  await p.query(
+    `insert into tickers (symbol, name, indices, active) values ($1, $1, '{}', true)
+     on conflict (symbol) do nothing`,
+    [symbol]
+  );
+  await p.query('insert into lt_watchlist (symbol) values ($1) on conflict (symbol) do nothing', [symbol]);
+}
+
+async function removeFromLongTermWatchlist(symbol) {
+  const p = getPool();
+  await p.query('delete from lt_watchlist where symbol=$1', [symbol]);
+}
+
+// האוניברסה המלאה לסריקה השטחית החודשית: S&P 1500 Composite (tickers.indices כוללת
+// SP500/SP400/SP600) בתוספת מה שרון הוסיף ידנית ב-lt_watchlist, גם אם זו מניה שלא
+// נמצאת כרגע באף אחד מהמדדים.
+async function getLongTermUniverse() {
+  const p = getPool();
+  const { rows } = await p.query(
+    `select distinct symbol from (
+       select symbol from tickers where active=true and indices && array['SP500','SP400','SP600']
+       union
+       select symbol from lt_watchlist
+     ) u order by symbol`
+  );
+  return rows.map((r) => r.symbol);
+}
+
+async function saveLongTermShallowScore(symbol, scanMonth, scores = {}) {
+  const p = getPool();
+  const {
+    multipleScore = null,
+    multipleData = null,
+    financialsScore = null,
+    financialsData = null,
+    narrativeScore = null,
+    narrativeData = null,
+    insiderScore = null,
+    insiderData = null,
+    shallowTotal = null,
+  } = scores;
+  await p.query(
+    `insert into lt_shallow_scores
+      (symbol, scan_month, multiple_score, multiple_data, financials_score, financials_data,
+       narrative_score, narrative_data, insider_score, insider_data, shallow_total)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     on conflict (symbol, scan_month) do update set
+       multiple_score=$3, multiple_data=$4, financials_score=$5, financials_data=$6,
+       narrative_score=$7, narrative_data=$8, insider_score=$9, insider_data=$10, shallow_total=$11`,
+    [
+      symbol,
+      scanMonth,
+      multipleScore,
+      multipleData ? JSON.stringify(multipleData) : null,
+      financialsScore,
+      financialsData ? JSON.stringify(financialsData) : null,
+      narrativeScore,
+      narrativeData ? JSON.stringify(narrativeData) : null,
+      insiderScore,
+      insiderData ? JSON.stringify(insiderData) : null,
+      shallowTotal,
+    ]
+  );
+}
+
+async function getLatestLongTermShallowScores() {
+  const p = getPool();
+  const { rows } = await p.query(
+    `select s.*, t.name from lt_shallow_scores s
+     join tickers t on t.symbol = s.symbol
+     where s.scan_month = (select max(scan_month) from lt_shallow_scores)
+     order by s.shallow_total desc nulls last, s.multiple_score desc nulls last`
+  );
+  return rows;
+}
+
 async function logScanRun(runType) {
   const p = getPool();
   const { rows } = await p.query(
@@ -266,6 +352,12 @@ module.exports = {
   removeFromHypeWatchlist,
   saveHypeSnapshot,
   getHypeSnapshots,
+  getLongTermWatchlist,
+  addToLongTermWatchlist,
+  removeFromLongTermWatchlist,
+  getLongTermUniverse,
+  saveLongTermShallowScore,
+  getLatestLongTermShallowScores,
   logScanRun,
   finishScanRun,
 };

@@ -278,7 +278,9 @@ async function fetchHistoricalPE(ticker) {
     .filter((v) => v !== null && v > 0 && v < 200);
   if (!values.length) throw new Error('אין ערכי P/E היסטוריים תקינים');
   const avgHistoricalPE = values.reduce((a, b) => a + b, 0) / values.length;
-  return { avgHistoricalPE, periodsUsed: values.length, sourceUrl: url };
+  // values עצמו נוסף (בנוסף לממוצע הקיים) לצורך מערכת ניתוח ארוך הטווח (longTermScoring.js) -
+  // שצריכה את כל ההתפלגות ההיסטורית (לא רק ממוצע) כדי לחשב פרצנטיל של המכפיל הנוכחי מולה.
+  return { avgHistoricalPE, periodsUsed: values.length, values, sourceUrl: url };
 }
 
 // ---------- SEC EDGAR ----------
