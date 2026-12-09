@@ -123,3 +123,54 @@ create table if not exists hype_snapshot (
   data          jsonb not null,   -- האובייקט שמחזיר buildAnalysis
   fetched_at    timestamptz not null default now()
 );
+
+-- ============================================================================
+-- מערכת ניתוח ארוך-הטווח (מחליפה את הייפ לגמרי - ראו README לפירוט מלא של השיטה:
+-- 4 עמודות - מכפיל נורמלי 25%, ניתוח דוחות 30%, נרטיב מול מכפיל 25%, אנשי מפתח 20%
+-- (10% Form4 אוטומטי + 10% שיקול דעת ידני של רון). שלב א' (ראו הצ'אט) בונה רק את
+-- התשתית + עמודות 1+3; עמודות 2+4 (narrative_score/insider_score) מתווספות בשלב ב',
+-- והסוכן העמוק (lt_deep_reports) בשלב ד' - העמודות כאן כבר קיימות כדי לא לדרוש
+-- migration נוסף אז.
+-- ============================================================================
+
+-- רשימת המניות שרון הוסיף ידנית לאוניברסת הניתוח ארוך-הטווח (בנוסף ל-S&P 1500
+-- Composite שמתעדכן אוטומטית ב-tickers.indices - ראו updateLongTermUniverse.js).
+create table if not exists lt_watchlist (
+  symbol      text primary key references tickers(symbol) on delete cascade,
+  added_at    timestamptz not null default now()
+);
+
+-- תוצאת הסריקה השטחית (אוטומטית, חודשית) - שורה אחת לכל טיקר בכל חודש סריקה, כדי
+-- לשמור היסטוריה (לא נדרס מחודש לחודש). shallow_total נשאר null כל עוד לא כל 4
+-- העמודות זמינות (ראו הערה למעלה) - מוצג "חלקי" בפרונט-אנד עד אז.
+create table if not exists lt_shallow_scores (
+  symbol            text not null references tickers(symbol) on delete cascade,
+  scan_month        date not null,          -- תמיד היום הראשון בחודש, למשל 2026-12-01
+  multiple_score    numeric,
+  multiple_data     jsonb,
+  financials_score  numeric,
+  financials_data   jsonb,
+  narrative_score   numeric,                -- שלב ב'
+  narrative_data    jsonb,
+  insider_score     numeric,                -- שלב ב' (Form 4, 10% האוטומטי מתוך 20%)
+  insider_data      jsonb,
+  shallow_total     numeric,                -- משוקלל, רק כש-4 העמודות קיימות (ראו הערה)
+  created_at        timestamptz not null default now(),
+  primary key (symbol, scan_month)
+);
+create index if not exists idx_lt_shallow_scores_month on lt_shallow_scores(scan_month desc, shallow_total desc nulls last);
+
+-- דוח הסוכן העמוק (שלב ד') - שורה אחת לכל טיקר, נדרסת בכל הרצה מחדש (ללא היסטוריה,
+-- כמו hype_snapshot) כי זה "המצב הנוכחי שהוחלט עליו", לא מעקב לאורך זמן.
+create table if not exists lt_deep_reports (
+  symbol                  text primary key references tickers(symbol) on delete cascade,
+  report_text             text,             -- הכתבה בעברית מהסוכן
+  multiple_score_final    numeric,
+  financials_score_final  numeric,
+  narrative_score_final   numeric,
+  insider_score_final     numeric,
+  manual_people_score     numeric,          -- 10% שרון ממלא בעצמו אחרי קריאת הדוח - null עד אז
+  final_total             numeric,          -- משוקלל מלא (כולל ה-10% הידני) ברגע שמולא
+  generated_at            timestamptz not null default now(),
+  updated_at              timestamptz not null default now()
+);
