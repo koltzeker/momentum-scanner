@@ -8,6 +8,8 @@
     "scan": "node scanner/run.js",
     "hype-refresh": "node scanner/hypeRefresh.js",
     "update-universe": "node scanner/updateUniverse.js",
+    "update-longterm-universe": "node scanner/updateLongTermUniverse.js",
+    "longterm-scan": "node scanner/longTermScan.js",
     "test": "node scanner/waveDetector.test.js"
   },
   "dependencies": {
