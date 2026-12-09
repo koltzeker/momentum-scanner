@@ -1,0 +1,27 @@
+name: Long-Term Shallow Scan (monthly)
+
+on:
+  schedule:
+    # פעם בחודש, ב-2 לחודש 05:00 UTC - יום אחרי עדכון האוניברסה, כדי שהרשימה תהיה
+    # עדכנית. ריצה מלאה על כל S&P 1500 Composite צפויה לקחת כשעה-שעתיים (ראו הערת
+    # היקף ב-scanner/longTermScan.js).
+    - cron: '0 5 2 * *'
+  workflow_dispatch: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: npm install
+
+      - name: סריקה שטחית חודשית - ניתוח ארוך-טווח
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run longterm-scan

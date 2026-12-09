@@ -1,0 +1,26 @@
+name: Long-Term Universe Update (S&P 1500)
+
+on:
+  schedule:
+    # פעם בחודש, ב-1 לחודש 04:00 UTC (לפני הסריקה השטחית החודשית) - הרכב המדדים
+    # משתנה לעיתים רחוקות, אין טעם לעדכן יותר תכוף.
+    - cron: '0 4 1 * *'
+  workflow_dispatch: {}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: npm install
+
+      - name: עדכון אוניברסת S&P 1500
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run update-longterm-universe
