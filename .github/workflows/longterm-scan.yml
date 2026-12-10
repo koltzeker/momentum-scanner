@@ -3,15 +3,16 @@ name: Long-Term Shallow Scan (monthly)
 on:
   schedule:
     # פעם בחודש, ב-2 לחודש 05:00 UTC - יום אחרי עדכון האוניברסה, כדי שהרשימה תהיה
-    # עדכנית. ריצה מלאה על כל S&P 1500 Composite צפויה לקחת כשעה-שעתיים (ראו הערת
-    # היקף ב-scanner/longTermScan.js).
+    # עדכנית. משלב ב' (נרטיב מול מכפיל + Form4) ריצה מלאה על כל S&P 1500 Composite
+    # נמדדה בפועל ב-~3.5-4 שעות (ראו הערת היקף ב-scanner/longTermScan.js) - timeout-minutes
+    # הועלה בהתאם.
     - cron: '0 5 2 * *'
   workflow_dispatch: {}
 
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -24,4 +25,7 @@ jobs:
       - name: סריקה שטחית חודשית - ניתוח ארוך-טווח
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # דרוש ל-Form4/SEC EDGAR (עמודה 4-שטחית) - בלעדיו נופלים ל-User-Agent גנרי
+          # שעלול להיחסם ע"י SEC לפי מדיניות השימוש ההוגן שלהם (ראו fetchForm4InsiderSummary).
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: npm run longterm-scan
