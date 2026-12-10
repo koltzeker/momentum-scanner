@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>ניתוח ארוך-טווח</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+Hebrew:wght@300;400;600;700&display=swap');
+:root{
+  --bg:#070b0f;--surf:#0c1117;--card:#101820;--bdr:#1a2535;--bdr2:#22334a;
+  --gr:#00e5a0;--gr2:#00c87a;--rd:#ff3d5a;--yl:#ffc940;--bl:#38b6ff;
+  --tx:#e4f0ff;--mt:#4a6080;--mt2:#6a85a0;
+  --mono:'IBM Plex Mono',monospace;--sans:'Noto Sans Hebrew',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font-family:var(--sans);min-height:100vh}
+/* LOGIN */
+.loginWrap{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:50}
+.loginBox{background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:28px 26px;width:280px}
+.loginBox .lbadge{background:linear-gradient(135deg,var(--gr),var(--bl));width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.loginBox input{width:100%;background:var(--bg);border:1px solid var(--bdr);color:var(--tx);padding:10px 12px;border-radius:6px;font-size:14px;margin-bottom:10px;font-family:var(--sans)}
+.loginBox input:focus{outline:none;border-color:var(--bl)}
+.loginBox button{width:100%;background:linear-gradient(135deg,var(--gr2),#008855);color:#000;border:none;padding:10px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:700;font-family:var(--sans)}
+.loginBox button:hover{opacity:.9}
+.appWrap{display:none;flex-direction:column;min-height:100vh;width:100%}
+.appWrap.show{display:flex}
+/* HEADER */
+.hdr{background:var(--surf);border-bottom:1px solid var(--bdr);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.logo{display:flex;align-items:center;gap:10px}
+.lbadge{background:linear-gradient(135deg,var(--gr),var(--bl));width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px}
+.lname{font-weight:700;font-size:16px}
+.lsub{font-size:11px;color:var(--mt2)}
+.hright{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lupd{font-size:11px;color:var(--mt);font-family:var(--mono)}
+.homelink{color:var(--mt2);text-decoration:none;font-size:12px;border:1px solid var(--bdr2);padding:6px 10px;border-radius:6px}
+.homelink:hover{border-color:var(--bl);color:var(--bl)}
+/* BODY */
+.wrap{padding:18px 20px 60px;max-width:1400px;margin:0 auto;width:100%}
+.panel{background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:16px;margin-bottom:18px}
+.panel .hint{color:var(--mt2);font-size:12px;margin-bottom:12px;line-height:1.6}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.toolbar input[type="text"]{background:var(--bg);border:1px solid var(--bdr);color:var(--tx);border-radius:6px;padding:8px 12px;font-size:13px;font-family:var(--mono);min-width:200px}
+.toolbar input[type="text"]:focus{outline:none;border-color:var(--bl)}
+.toolbar .count{font-size:12px;color:var(--mt2);font-family:var(--mono)}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--bdr);white-space:nowrap}
+th{color:var(--mt2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.3px;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--card)}
+th:hover{color:var(--bl)}
+th.sorted{color:var(--bl)}
+tr:hover td{background:var(--surf)}
+td.sym{font-weight:700;text-align:right;font-family:var(--mono)}
+td.name{text-align:right;color:var(--mt2);font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.num{font-family:var(--mono)}
+.score{font-weight:700;border-radius:5px;padding:2px 7px;display:inline-block;min-width:34px}
+.s-hi{background:rgba(0,229,160,.14);color:var(--gr)}
+.s-mid{background:rgba(255,201,64,.12);color:var(--yl)}
+.s-lo{background:rgba(255,61,90,.1);color:var(--rd)}
+.s-na{color:var(--mt)}
+.total-cell{font-size:15px}
+.empty-state{color:var(--mt2);font-size:13px;padding:30px;text-align:center}
+::-webkit-scrollbar{height:6px;width:6px}
+::-webkit-scrollbar-thumb{background:var(--bdr2);border-radius:3px}
+</style>
+</head>
+<body>
+
+<div class="loginWrap" id="loginWrap">
+  <div class="loginBox">
+    <div class="lbadge" style="margin:0 auto 12px">📈</div>
+    <div style="text-align:center;font-weight:700;margin-bottom:2px">ניתוח ארוך-טווח</div>
+    <div style="text-align:center;color:var(--mt2);font-size:11px;margin-bottom:16px">סריקה שטחית חודשית - S&amp;P 1500</div>
+    <input type="password" id="loginPw" placeholder="סיסמה" onkeydown="if(event.key==='Enter')doLogin()">
+    <button onclick="doLogin()">כניסה</button>
+    <div id="loginErr" style="color:var(--rd);font-size:12px;margin-top:8px;min-height:14px;text-align:center"></div>
+  </div>
+</div>
+
+<div class="appWrap" id="appWrap">
+  <div class="hdr">
+    <div class="logo">
+      <div class="lbadge">📈</div>
+      <div><div class="lname">ניתוח ארוך-טווח</div><div class="lsub">סריקה שטחית חודשית - S&amp;P 1500 Composite</div></div>
+    </div>
+    <div class="hright">
+      <span class="lupd" id="scanMeta">טוען...</span>
+      <a class="homelink" href="/index.html">← מומנטום יומי</a>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="panel">
+      <div class="hint">
+        4 עמודות ניקוד (0-100): <b>ניתוח דוחות</b> (30%) · <b>מכפיל נורמלי</b> (25%) · <b>נרטיב מול מכפיל</b> (25%) ·
+        <b>אנשי מפתח - Form4 אוטומטי</b> (10% מתוך 20% - החלק הידני עדיין לא קיים, ראו שלב ד').
+        ציון כולל מחושב רק כששתי 4 העמודות קיימות עבור אותו טיקר. לחץ על כותרת עמודה למיון.
+      </div>
+      <div class="toolbar">
+        <input type="text" id="filterInput" placeholder="סינון לפי טיקר או שם..." oninput="renderTable()">
+        <span class="count" id="rowCount"></span>
+      </div>
+      <div class="table-wrap" id="tableWrap">
+        <div class="empty-state">טוען...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let rows = [];
+let sortKey = 'shallow_total';
+let sortDir = -1; // -1 = יורד
+
+const COLS = [
+  { key: 'symbol', label: 'טיקר' },
+  { key: 'name', label: 'שם' },
+  { key: 'financials_score', label: 'דוחות (30%)' },
+  { key: 'multiple_score', label: 'מכפיל (25%)' },
+  { key: 'narrative_score', label: 'נרטיב (25%)' },
+  { key: 'insider_score', label: 'אנשי מפתח (10%)' },
+  { key: 'shallow_total', label: 'ציון כולל' },
+];
+
+async function doLogin(){
+  const pw = document.getElementById('loginPw').value;
+  const errEl = document.getElementById('loginErr');
+  errEl.textContent = '';
+  try{
+    const r = await fetch('/api/longterm?action=login', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ password: pw })
+    });
+    if (r.ok) {
+      document.getElementById('loginWrap').style.display = 'none';
+      document.getElementById('appWrap').classList.add('show');
+      init();
+    } else {
+      const d = await r.json().catch(() => ({}));
+      errEl.textContent = d.error || 'שגיאת התחברות';
+    }
+  } catch (e) {
+    errEl.textContent = 'שגיאת רשת: ' + e.message;
+  }
+}
+
+async function init(){
+  try{
+    const r = await fetch('/api/longterm?action=list');
+    if (r.status === 401) {
+      document.getElementById('appWrap').classList.remove('show');
+      document.getElementById('loginWrap').style.display = 'flex';
+      return;
+    }
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      document.getElementById('tableWrap').innerHTML = `<div class="empty-state">שגיאה: ${d.error || r.status}</div>`;
+      return;
+    }
+    const data = await r.json();
+    rows = data.rows || [];
+    document.getElementById('scanMeta').textContent = data.scanMonth
+      ? `סריקה: ${data.scanMonth} · ${data.count} טיקרים`
+      : 'אין עדיין סריקה';
+    renderTable();
+  } catch (e) {
+    document.getElementById('tableWrap').innerHTML = `<div class="empty-state">שגיאת רשת: ${e.message}</div>`;
+  }
+}
+
+function fmt(n){
+  if (n === null || n === undefined || Number.isNaN(Number(n))) return null;
+  return Number(n);
+}
+
+function scoreClass(n){
+  const v = fmt(n);
+  if (v === null) return 's-na';
+  if (v >= 70) return 's-hi';
+  if (v >= 40) return 's-mid';
+  return 's-lo';
+}
+
+function scoreHtml(n, extra){
+  const v = fmt(n);
+  const cls = scoreClass(n);
+  const txt = v === null ? '—' : v.toFixed(0);
+  return `<span class="score ${cls}"${extra || ''}>${txt}</span>`;
+}
+
+function sortBy(key){
+  if (sortKey === key) {
+    sortDir = -sortDir;
+  } else {
+    sortKey = key;
+    sortDir = (key === 'symbol' || key === 'name') ? 1 : -1;
+  }
+  renderTable();
+}
+
+function renderTable(){
+  const filterVal = (document.getElementById('filterInput').value || '').trim().toUpperCase();
+  let filtered = rows;
+  if (filterVal) {
+    filtered = rows.filter((r) =>
+      (r.symbol || '').toUpperCase().includes(filterVal) ||
+      (r.name || '').toUpperCase().includes(filterVal)
+    );
+  }
+  const sorted = [...filtered].sort((a, b) => {
+    const av = a[sortKey], bv = b[sortKey];
+    if (av === null || av === undefined) return 1;
+    if (bv === null || bv === undefined) return -1;
+    if (typeof av === 'string') return sortDir * av.localeCompare(bv);
+    return sortDir * (Number(av) - Number(bv));
+  });
+
+  document.getElementById('rowCount').textContent = `${sorted.length} / ${rows.length} טיקרים`;
+
+  if (!sorted.length) {
+    document.getElementById('tableWrap').innerHTML = '<div class="empty-state">אין נתונים להצגה</div>';
+    return;
+  }
+
+  let html = '<table><thead><tr>';
+  for (const col of COLS) {
+    const sortedCls = sortKey === col.key ? 'sorted' : '';
+    const arrow = sortKey === col.key ? (sortDir === 1 ? ' ▲' : ' ▼') : '';
+    html += `<th class="${sortedCls}" onclick="sortBy('${col.key}')">${col.label}${arrow}</th>`;
+  }
+  html += '</tr></thead><tbody>';
+
+  for (const r of sorted) {
+    const narrTitle = r.narrative_data
+      ? `תשואת מחיר: ${r.narrative_data.priceReturnPct ?? '—'}% · צמיחת הכנסות: ${r.narrative_data.revenueGrowthYoYPct ?? '—'}% · פער: ${r.narrative_data.divergencePts ?? '—'} נק'`
+      : '';
+    const insTitle = r.insider_data
+      ? `קניות: $${(r.insider_data.buyValue ?? 0).toLocaleString()} · מכירות: $${(r.insider_data.sellValue ?? 0).toLocaleString()} · דיווחים בחלון: ${r.insider_data.form4FilingsFound ?? '—'}`
+      : '';
+    html += `<tr>
+      <td class="sym">${r.symbol}</td>
+      <td class="name" title="${r.name || ''}">${r.name || ''}</td>
+      <td class="num">${scoreHtml(r.financials_score)}</td>
+      <td class="num">${scoreHtml(r.multiple_score)}</td>
+      <td class="num" title="${narrTitle}">${scoreHtml(r.narrative_score)}</td>
+      <td class="num" title="${insTitle}">${scoreHtml(r.insider_score)}</td>
+      <td class="num total-cell">${scoreHtml(r.shallow_total)}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  document.getElementById('tableWrap').innerHTML = html;
+}
+
+init();
+</script>
+</body>
+</html>
