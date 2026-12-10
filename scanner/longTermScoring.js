@@ -182,11 +182,15 @@ function computeNarrativeScore({ priceReturnPct, revenueGrowthYoYPct }) {
 function computeInsiderScore({ buyValue, sellValue }) {
   const data = { buyValue, sellValue, netRatio: null };
   if (buyValue === null || buyValue === undefined || sellValue === null || sellValue === undefined) {
-    return { score: null, data };
+    return { score: null, data }; // כשל בפועל בשליפה מ-SEC - אין מידע בכלל
   }
   const total = buyValue + sellValue;
-  if (total <= 0) return { score: null, data }; // אין שום פעילות ב-Form4 בחלון שנבדק - לא מספיק מידע
-  const netRatio = (buyValue - sellValue) / total; // בין 1- (הכל מכירות) ל-1 (הכל קניות)
+  // total=0 (לא נמצאה אף עסקת P/S בחלון הנבדק) נחשב נייטרלי, בדיוק כמו "קנייה=מכירה",
+  // ולא כ"חוסר מידע" (null) - תוקן ב-2026-12-10: רוב דיווחי Form4 בפועל הם הענקות/מימוש
+  // אופציות/ניכוי מס (קודים A/F/M), לא P/S, כך שבמדגם המוגבל שנסרק (maxFilings) total=0
+  // קורה כמעט תמיד גם לחברות ענק עם עשרות דיווחים - בלי התיקון הזה shallow_total יצא
+  // null עבור כמעט כל המניות (ראו ריצה מ-2026-12-10).
+  const netRatio = total > 0 ? (buyValue - sellValue) / total : 0; // בין 1- (הכל מכירות) ל-1 (הכל קניות)
   data.netRatio = +netRatio.toFixed(3);
   const score = linScore(netRatio, -1, 1, 0, 100);
   return { score, data };
