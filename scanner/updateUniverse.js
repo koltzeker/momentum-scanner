@@ -17,8 +17,15 @@ const HEADERS = {
 };
 
 // טיקרים כמו BRK.B מוצגים בויקיפדיה עם נקודה, אבל Yahoo Finance דורש מקף (BRK-B).
+// חלק מהשורות בטבלאות S&P400/600 מכילות גם הפניית הערת-שוליים דבוקה לטיקר עצמו,
+// למשל "TXCP[35]" - מסירים כל "[...]" לפני הנירמול, אחרת הטיקר השגוי נכנס ל-DB
+// וכל קריאת API עליו נכשלת (ראו הרצת longterm-scan מ-2026-12-09).
 function normalizeForYahoo(sym) {
-  return sym.trim().toUpperCase().replace(/\./g, '-');
+  return sym
+    .replace(/\[.*?\]/g, '')
+    .trim()
+    .toUpperCase()
+    .replace(/\./g, '-');
 }
 
 async function fetchSp500() {
