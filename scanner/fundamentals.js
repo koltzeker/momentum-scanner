@@ -382,6 +382,85 @@ async function fetchLatestFilingInfo(cik, secUserAgent) {
 }
 
 /**
+ * עמודה 4-שטחית (שלב ב', ניתוח ארוך-טווח) - סיכום דיווחי Form4 (עסקאות אנשי-מפנים) אחרונים
+ * לטיקר, ישירות מ-SEC EDGAR (בלי API בתשלום). שלבים: טיקר->CIK (company_tickers.json,
+ * ממורכז ע"י getCikForTicker), רשימת דיווחים אחרונים (data.sec.gov/submissions), מסננים
+ * form==='4' בטווח monthsBack האחרון, ואז פותחים את ה-XML של כל דיווח (מוגבל ל-maxFilings
+ * כדי לא להציף טיקרים עם הרבה מאוד דיווחי Form4 בבקשות) ומחשבים שווי קנייה (קוד P) מול מכירה
+ * (קוד S) - קודים אחרים (מענקים/מימוש אופציות/מסים וכו') לא נספרים כעסקת שוק אמיתית.
+ * לא זורק שגיאה אם לא נמצאו דיווחים בכלל - מחזיר 0/0 (הקורא/computeInsiderScore מטפל ב-null).
+ */
+async function fetchForm4InsiderSummary(ticker, secUserAgent, { monthsBack = 6, maxFilings = 10 } = {}) {
+  const cik = await getCikForTicker(ticker, secUserAgent);
+  const resp = await fetch(`https://data.sec.gov/submissions/CIK${cik}.json`, {
+    headers: secHeaders(secUserAgent),
+  });
+  if (!resp.ok) throw new Error(`SEC submissions HTTP ${resp.status}`);
+  const data = await resp.json();
+  const recent = data.filings && data.filings.recent;
+  if (!recent) throw new Error('לא נמצאו דיווחים ב-SEC');
+
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - monthsBack);
+
+  const form4Idx = [];
+  for (let i = 0; i < recent.form.length; i++) {
+    if (recent.form[i] !== '4') continue;
+    if (new Date(recent.filingDate[i]) < cutoff) continue;
+    form4Idx.push(i);
+  }
+
+  const cikNum = String(parseInt(cik, 10));
+  const limited = form4Idx.slice(0, maxFilings);
+
+  let buyValue = 0;
+  let sellValue = 0;
+  let buyCount = 0;
+  let sellCount = 0;
+  let parsedFilings = 0;
+
+  for (const i of limited) {
+    try {
+      const accession = recent.accessionNumber[i].replace(/-/g, '');
+      const primaryDoc = recent.primaryDocument[i];
+      const docUrl = `https://www.sec.gov/Archives/edgar/data/${cikNum}/${accession}/${primaryDoc}`;
+      const xmlResp = await fetch(docUrl, { headers: secHeaders(secUserAgent) });
+      if (!xmlResp.ok) continue;
+      const xml = await xmlResp.text();
+      const $x = cheerio.load(xml, { xmlMode: true });
+      $x('nonDerivativeTransaction').each((_, el) => {
+        const code = $x(el).find('transactionCode').first().text().trim();
+        const shares = parseFloat($x(el).find('transactionShares value').first().text());
+        const price = parseFloat($x(el).find('transactionPricePerShare value').first().text());
+        if (!shares || isNaN(shares)) return;
+        const value = (isNaN(price) ? 0 : price) * shares;
+        if (code === 'P') {
+          buyValue += value;
+          buyCount++;
+        } else if (code === 'S') {
+          sellValue += value;
+          sellCount++;
+        }
+      });
+      parsedFilings++;
+      await sleep(300);
+    } catch (e) {
+      // כשל בדיווח בודד (XML פגום/לא זמין) לא אמור להפיל את כל הניקוד של הטיקר - ממשיכים הלאה
+    }
+  }
+
+  return {
+    cik,
+    filingsFound: form4Idx.length,
+    filingsParsed: parsedFilings,
+    buyValue: Math.round(buyValue),
+    sellValue: Math.round(sellValue),
+    buyCount,
+    sellCount,
+  };
+}
+
+/**
  * שולף תמונת מצב פונדמנטלית מלאה למניה אחת (למשל, לרשימת מעקב). לא לשימוש על אוניברסה שלמה.
  */
 async function fetchFundamentalsSnapshot(ticker, { secUserAgent } = {}) {
@@ -422,5 +501,6 @@ module.exports = {
   fetchFundamentalsSnapshot,
   fetchSecMetrics,
   fetchLatestFilingInfo,
+  fetchForm4InsiderSummary,
   sleep,
 };

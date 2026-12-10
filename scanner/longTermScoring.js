@@ -70,21 +70,24 @@ function computeMultipleScore({ currentPE, historicalPEValues, eps5Y }) {
 /**
  * עמודה 3 - ניתוח דוחות.
  * @param {object} p
- * @param {number[]|null} p.quarterlyRevenue - מהישן לחדש (מ-fetchStockAnalysisFinancials).
- * @param {number[]|null} p.quarterlyOpEx - מהישן לחדש.
+ * @param {number[]|null} p.quarterlyRevenue - מהחדש לישן (כך מחזיר fetchStockAnalysisFinancials
+ *   בפועל - עמודה שמאלית=הרבעון האחרון, בדיוק כמו טבלת stockanalysis.com עצמה. תוקן ב-2026-12-10:
+ *   קודם הניחו בטעות "מהישן לחדש" וה-slice היה הפוך, מה שגרם לציון דוחות שגוי בכיוון ההפוך
+ *   בכל ההרצה הראשונה (2026-12-01) - ראו השיחה. דרושה הרצה מחדש כדי לתקן את הנתונים שכבר ב-DB.
+ * @param {number[]|null} p.quarterlyOpEx - מהחדש לישן, אותה הערה.
  * @param {number|null} p.debtEq - Debt/Equity מ-Finviz.
  */
 function computeFinancialsScore({ quarterlyRevenue, quarterlyOpEx, debtEq }) {
   const data = { revenueGrowthYoYPct: null, marginTrendPct: null, debtEq };
 
-  // צמיחת הכנסות שנה-מול-שנה: TTM הנוכחי (4 רבעונים אחרונים) מול TTM לפני שנה (4 הרבעונים
-  // שלפני זה) - עדיף על "רבעון מול רבעון" כי זה מנטרל עונתיות.
+  // צמיחת הכנסות שנה-מול-שנה: TTM הנוכחי (4 הרבעונים הראשונים/העדכניים ביותר במערך) מול
+  // TTM לפני שנה (4 הרבעונים שאחריהם במערך) - עדיף על "רבעון מול רבעון" כי זה מנטרל עונתיות.
   let revenueScore = null;
   if (Array.isArray(quarterlyRevenue) && quarterlyRevenue.length >= 8) {
     const rev = quarterlyRevenue.filter((v) => v !== null && v !== undefined);
     if (rev.length >= 8) {
-      const last4 = rev.slice(-4).reduce((a, b) => a + b, 0);
-      const prev4 = rev.slice(-8, -4).reduce((a, b) => a + b, 0);
+      const last4 = rev.slice(0, 4).reduce((a, b) => a + b, 0);
+      const prev4 = rev.slice(4, 8).reduce((a, b) => a + b, 0);
       if (prev4 > 0) {
         const growthPct = ((last4 - prev4) / prev4) * 100;
         data.revenueGrowthYoYPct = +growthPct.toFixed(1);
@@ -109,8 +112,8 @@ function computeFinancialsScore({ quarterlyRevenue, quarterlyOpEx, debtEq }) {
     });
     const valid = margins.filter((v) => v !== null);
     if (valid.length >= 8) {
-      const last4 = margins.slice(-4).filter((v) => v !== null);
-      const prev4 = margins.slice(-8, -4).filter((v) => v !== null);
+      const last4 = margins.slice(0, 4).filter((v) => v !== null);
+      const prev4 = margins.slice(4, 8).filter((v) => v !== null);
       if (last4.length && prev4.length) {
         const avgLast = last4.reduce((a, b) => a + b, 0) / last4.length;
         const avgPrev = prev4.reduce((a, b) => a + b, 0) / prev4.length;
@@ -140,4 +143,82 @@ function computeFinancialsScore({ quarterlyRevenue, quarterlyOpEx, debtEq }) {
   return { score, data };
 }
 
-module.exports = { WEIGHTS, clamp, linScore, computeMultipleScore, computeFinancialsScore };
+/**
+ * עמודה 2 - נרטיב מול מכפיל (שלב ב'). משווה תשואת מחיר טריילינג (בד"כ ~12 חודש) מול צמיחה
+ * פונדמנטלית אמיתית (צמיחת הכנסות TTM, אותו מספר שכבר מחושב בעמודה 3 - לא דורש קריאת רשת
+ * נוספת) על פני אותו חלון זמן. דיברגנץ חיובי גדול = המחיר עלה הרבה יותר מהשיפור בדוחות =
+ * "נרטיב" מוביל את המחיר (יקר/מסוכן, ציון נמוך) - בדיוק המקרה של אינטל 2025-2026 שדנו בו.
+ * דיברגנץ שלילי = המחיר מפגר אחרי השיפור בדוחות (פוטנציאל שטרם תומחר, ציון גבוה). סקאלה גסה
+ * (לא מדעית, בדיוק כמו PEG/חוב-הון למעלה) - ניתנת לכיוונון בעתיד לפי תוצאות בפועל.
+ * @param {object} p
+ * @param {number|null} p.priceReturnPct - תשואת מחיר טריילינג ~12 חודש (אחוזים, מ-Yahoo).
+ * @param {number|null} p.revenueGrowthYoYPct - מ-computeFinancialsScore.data (אותו חלון TTM).
+ */
+function computeNarrativeScore({ priceReturnPct, revenueGrowthYoYPct }) {
+  const data = { priceReturnPct, revenueGrowthYoYPct, divergencePts: null };
+  if (
+    priceReturnPct === null ||
+    priceReturnPct === undefined ||
+    revenueGrowthYoYPct === null ||
+    revenueGrowthYoYPct === undefined
+  ) {
+    return { score: null, data };
+  }
+  const divergence = priceReturnPct - revenueGrowthYoYPct;
+  data.divergencePts = +divergence.toFixed(1);
+  const score = linScore(divergence, -20, 80, 100, 0);
+  return { score, data };
+}
+
+/**
+ * עמודה 4-שטחית - Form4 אוטומטי (10% מתוך ה-20% של "אנשי מפתח" - ה-10% הנוספים הם שיקול
+ * הדעת הידני של רון אחרי קריאת דוח הסוכן העמוק, לא כאן). יחס קנייה/מכירה של מקורבים (insiders)
+ * לפי שווי עסקאות P (קנייה) מול S (מכירה) בדיווחי Form4 האחרונים (ראו fetchForm4InsiderSummary
+ * ב-fundamentals.js). יחס נטו חיובי (יותר קניות) = ציון גבוה.
+ * @param {object} p
+ * @param {number|null} p.buyValue - סה"כ שווי עסקאות קנייה (USD) בחלון הזמן שנבדק.
+ * @param {number|null} p.sellValue - סה"כ שווי עסקאות מכירה (USD) באותו חלון.
+ */
+function computeInsiderScore({ buyValue, sellValue }) {
+  const data = { buyValue, sellValue, netRatio: null };
+  if (buyValue === null || buyValue === undefined || sellValue === null || sellValue === undefined) {
+    return { score: null, data };
+  }
+  const total = buyValue + sellValue;
+  if (total <= 0) return { score: null, data }; // אין שום פעילות ב-Form4 בחלון שנבדק - לא מספיק מידע
+  const netRatio = (buyValue - sellValue) / total; // בין 1- (הכל מכירות) ל-1 (הכל קניות)
+  data.netRatio = +netRatio.toFixed(3);
+  const score = linScore(netRatio, -1, 1, 0, 100);
+  return { score, data };
+}
+
+/**
+ * הציון המשוקלל הכולל של הסריקה השטחית - null בכוונה אם אחת מ-4 העמודות חסרה (ראו הערה
+ * ב-schema.sql: לא מציגים "ציון כולל" מטעה שמבוסס על חלק מהמשקל בלבד). המשקלים (multiple+
+ * financials+narrative+insiderForm4) מסתכמים ל-0.9 (לא 1) כי ה-10% האחרונים ("אנשי מפתח" -
+ * שיקול דעת ידני) מתווספים רק בשלב העמוק אחרי שרון קורא את הדוח - לכן מנרמלים בחזרה ל-100
+ * לפי המשקל שכבר קיים, כדי שהציון יישאר בסקאלת 0-100 עקבית.
+ */
+function computeShallowTotal({ multipleScore, financialsScore, narrativeScore, insiderScore }) {
+  if ([multipleScore, financialsScore, narrativeScore, insiderScore].some((s) => s === null || s === undefined)) {
+    return null;
+  }
+  const totalWeight = WEIGHTS.multiple + WEIGHTS.financials + WEIGHTS.narrative + WEIGHTS.insiderForm4; // 0.9
+  const weightedSum =
+    multipleScore * WEIGHTS.multiple +
+    financialsScore * WEIGHTS.financials +
+    narrativeScore * WEIGHTS.narrative +
+    insiderScore * WEIGHTS.insiderForm4;
+  return +((weightedSum / totalWeight)).toFixed(1);
+}
+
+module.exports = {
+  WEIGHTS,
+  clamp,
+  linScore,
+  computeMultipleScore,
+  computeFinancialsScore,
+  computeNarrativeScore,
+  computeInsiderScore,
+  computeShallowTotal,
+};
